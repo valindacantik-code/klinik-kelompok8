@@ -1,0 +1,66 @@
+<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Klinik Kelompok 8</title>
+<style>
+:root{color-scheme:light dark;--bg:#f3f8f7;--card:#fff;--ink:#14302e;--line:#bcd5d1;--aksen:#0b6e69}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1c1b;--card:#172a28;--ink:#e5f1ef;--line:#345451;--aksen:#3fb5ac}}
+body{margin:0;font:15px/1.5 "Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:#0b6e69;color:#fff;padding:12px 20px;font-size:19px;font-weight:600}
+main{max-width:1000px;margin:auto;padding:16px}
+section,#login{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:16px;margin-top:12px}
+input,select,button{font:inherit;padding:6px 10px;margin:3px;border:1px solid var(--line);border-radius:4px;background:var(--card);color:var(--ink)}
+button{cursor:pointer;border-color:var(--aksen)}
+.tabel{overflow-x:auto}table{border-collapse:collapse;width:100%;margin-top:8px}
+td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left}
+#pesan{color:var(--aksen);min-height:1.5em;font-weight:600}[hidden]{display:none}
+</style>
+<header>Sistem Informasi Klinik <span id="siapa"></span></header>
+<main>
+<div id="pesan" role="status"></div>
+<form id="login"><input name="username" placeholder="Username" required><input name="password" type="password" placeholder="Password" required><button>Masuk</button></form>
+<div id="app" hidden>
+<nav id="nav"></nav>
+<section id="kunjungan"><form id="fCari"><input name="no_rm" placeholder="No RM (RM-000001)"><select name="keluhan"><option value="">Semua keluhan</option><option>Demam</option><option>Batuk Pilek</option><option>Sakit Kepala</option><option>Maag</option><option>Demam Tifoid</option><option>Sakit Gigi</option><option>Alergi</option><option>Sesak Napas</option></select><input name="dari" type="date"><input name="sampai" type="date"><button>Cari</button></form>
+<div class="tabel" id="tKunjungan"></div><button id="prev">Sebelumnya</button><span id="hal"></span><button id="next">Berikutnya</button></section>
+<section id="pasien" hidden><form id="fPasien"><input name="id" placeholder="ID (isi untuk ubah)"><input name="no_rm" placeholder="No RM" required><input name="nama_pasien" placeholder="Nama" required><select name="jenis_kelamin"><option>L</option><option>P</option></select><input name="tanggal_lahir" type="date" required><input name="kota" placeholder="Kota" required><input name="no_hp" placeholder="No HP"><button>Simpan pasien</button></form>
+<input id="cPasien" placeholder="Cari nama / No RM"><div class="tabel" id="tPasien"></div></section>
+<section id="obat" hidden><form id="fObat"><input name="id" placeholder="ID (isi untuk ubah)"><input name="nama_obat" placeholder="Nama obat" required><input name="harga" type="number" placeholder="Harga" required><input name="stok" type="number" placeholder="Stok" required><button>Simpan obat</button></form>
+<input id="cObat" placeholder="Cari obat"><div class="tabel" id="tObat"></div></section>
+<section id="transaksi" hidden><form id="fTrx"><input name="id_pasien" type="number" placeholder="ID pasien" required><input name="id_dokter" type="number" placeholder="ID dokter" required><input name="keluhan" placeholder="Keluhan" required><input name="biaya" type="number" placeholder="Biaya periksa" required><input name="id_obat" type="number" placeholder="ID obat" required><input name="jumlah" type="number" placeholder="Jumlah obat" required><select name="metode"><option>tunai</option><option>debit</option><option>qris</option></select><button>Simpan transaksi</button></form></section>
+<section id="laporan" hidden><h3>Kunjungan per bulan</h3><div class="tabel" id="tBulan"></div><h3>10 dokter tersibuk</h3><div class="tabel" id="tTop"></div></section>
+</div></main>
+<script>
+const $=s=>document.querySelector(s), pesan=t=>$('#pesan').textContent=t;
+const esc=v=>String(v??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let role,page=1;
+async function api(url,method='GET',body){
+  const r=await fetch(url,{method,headers:{'Content-Type':'application/json'},body:body&&JSON.stringify(body)});
+  const d=await r.json(); if(!r.ok){pesan(d.error);throw new Error(d.error)} return d;
+}
+const tabel=(el,rows,hapus)=>{const k=Object.keys(rows[0]||{});
+  $(el).innerHTML=rows.length?'<table><tr>'+k.map(x=>`<th>${x}</th>`).join('')+'</tr>'+rows.map(r=>'<tr>'+k.map(x=>`<td>${esc(r[x])}</td>`).join('')+(hapus&&role==='admin'?`<td><button data-hapus="${hapus}/${r[k[0]]}">Hapus</button></td>`:'')+'</tr>').join('')+'</table>':'<p>Data tidak ditemukan.</p>'};
+const muat={
+  async kunjungan(){const d=await api('/api/kunjungan?'+new URLSearchParams({...Object.fromEntries(new FormData($('#fCari'))),page}));
+    tabel('#tKunjungan',d.rows);$('#hal').textContent=' Halaman '+d.page+' ';$('#prev').disabled=d.page<2;$('#next').disabled=!d.lanjut},
+  async pasien(){tabel('#tPasien',await api('/api/pasien?cari='+encodeURIComponent($('#cPasien').value)),'pasien')},
+  async obat(){tabel('#tObat',await api('/api/obat?cari='+encodeURIComponent($('#cObat').value)),'obat')},
+  async laporan(){const d=await api('/api/laporan');tabel('#tBulan',d.bulanan);tabel('#tTop',d.top_dokter)},
+  transaksi(){}
+};
+function buka(n){pesan('');document.querySelectorAll('#app section').forEach(s=>s.hidden=s.id!==n);muat[n]()}
+const kirim=(id,fn)=>$(id).onsubmit=async e=>{e.preventDefault();await fn(Object.fromEntries(new FormData(e.target)),e.target)};
+kirim('#login',async b=>{const u=await api('/api/login','POST',b);role=u.role;pesan('');
+  $('#login').hidden=true;$('#app').hidden=false;$('#siapa').textContent=`(${u.username}, ${u.role})`;
+  const menu=['kunjungan','pasien','obat'];if(role!=='manajer')menu.push('transaksi');if(role!=='operator')menu.push('laporan');
+  $('#nav').innerHTML=menu.map(m=>`<button data-menu="${m}">${m}</button>`).join('')+'<button id="keluar">Keluar</button>';
+  $('#fPasien').hidden=role==='manajer';$('#fObat').hidden=role!=='admin';buka('kunjungan')});
+for(const n of ['pasien','obat'])kirim(n==='pasien'?'#fPasien':'#fObat',async({id,...b},f)=>{
+  await api('/api/'+n+(id?'/'+id:''),id?'PUT':'POST',b);f.reset();await muat[n]();pesan('Data tersimpan')});
+kirim('#fTrx',async(b,f)=>{const d=await api('/api/transaksi','POST',b);f.reset();pesan(`Kunjungan ${d.id_kunjungan} tersimpan, total Rp${d.total}`)});
+kirim('#fCari',()=>{page=1;return muat.kunjungan()});
+$('#prev').onclick=()=>{page--;muat.kunjungan()};$('#next').onclick=()=>{page++;muat.kunjungan()};
+$('#cPasien').onchange=()=>muat.pasien();$('#cObat').onchange=()=>muat.obat();
+document.onclick=async e=>{const d=e.target.dataset;
+  if(d.menu)buka(d.menu);
+  if(e.target.id==='keluar'){await api('/api/logout','POST');location.reload()}
+  if(d.hapus&&confirm('Hapus data ini?')){await api('/api/'+d.hapus,'DELETE');await muat[d.hapus.split('/')[0]]();pesan('Data dihapus')}};
+</script></html>
